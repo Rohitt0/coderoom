@@ -7,7 +7,7 @@ import Narrative from "@/components/coderoom/Narrative";
 import TechTrust from "@/components/coderoom/TechTrust";
 import FooterGateway from "@/components/coderoom/FooterGateway";
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6a8938bdaf5771b7a815d488/afcdcad2a_generated_image.png";
+const HERO_IMAGE = "https://i.ibb.co/bggJsxcs/Nova-04-1.jpg";
 
 export default function Home() {
   return (
