@@ -1,418 +1,341 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   FileText,
   Plus,
   X,
   Home,
-  Terminal,
   Users,
-  Play,
 } from "lucide-react";
 
-const STARTER = [
-  {
-    id: "file-1",
-    name: "main.js",
-    content:
-      "// Welcome to CodeRoom\nconsole.log('Hello, collaborators');\n",
-  },
-];
+import {
+  useStorage,
+  useMutation,
+  useOthers,
+  useSelf,
+  useStatus,
+} from "@liveblocks/react/suspense";
 
-export default function Room() {
+import LiveRoom from "@/components/coderoom/LiveRoom";
+import CollaborativeEditor from "@/components/coderoom/CollaborativeEditor";
+
+function getInitials(name = "U") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+function RoomWorkspace() {
   const { roomId } = useParams();
 
-  const [files, setFiles] = useState(STARTER);
-  const [activeId, setActiveId] = useState(STARTER[0].id);
-  const [output, setOutput] = useState("");
+  const files = useStorage((root) => root.files);
+  const others = useOthers();
+  const self = useSelf();
+  const status = useStatus();
 
-  const activeFile = useMemo(
-    () => files.find((f) => f.id === activeId),
-    [files, activeId]
-  );
+  const [activeFileId, setActiveFileId] = useState(null);
 
-  const isPython = activeFile?.name
-    .toLowerCase()
-    .endsWith(".py");
+  // Automatically select the first file.
+  useEffect(() => {
+    if (!files?.length) {
+      setActiveFileId(null);
+      return;
+    }
 
-  const addFile = () => {
-    const name = window.prompt("Enter file name:");
+    const activeStillExists = files.some(
+      (file) => file.id === activeFileId
+    );
 
-    if (!name) return;
+    if (!activeStillExists) {
+      setActiveFileId(files[0].id);
+    }
+  }, [files, activeFileId]);
 
-    const f = {
+  const addFile = useMutation(({ storage }) => {
+    const fileName = window.prompt("Enter file name:");
+
+    if (!fileName?.trim()) {
+      return;
+    }
+
+    const newFile = {
       id: `file-${Date.now()}`,
-      name,
-      content: "",
+      name: fileName.trim(),
     };
 
-    setFiles((p) => [...p, f]);
-    setActiveId(f.id);
-  };
+    const storageFiles = storage.get("files");
 
-  const deleteFile = (id) => {
-    setFiles((p) => p.filter((f) => f.id !== id));
+    storageFiles.push(newFile);
 
-    if (activeId === id) {
-      const remaining = files.filter((f) => f.id !== id);
-      setActiveId(remaining[0]?.id || null);
-    }
-  };
+    setActiveFileId(newFile.id);
+  }, []);
 
-  const updateContent = (val) => {
-    setFiles((p) =>
-      p.map((f) =>
-        f.id === activeId
-          ? { ...f, content: val }
-          : f
-      )
-    );
-  };
+  const deleteFile = useMutation(
+    ({ storage }, fileId) => {
+      const storageFiles = storage.get("files");
 
-  const runCode = () => {
-    if (!activeFile) return;
+      const index = storageFiles.findIndex(
+        (file) => file.id === fileId
+      );
 
-    const code = activeFile.content;
-    const logs = [];
-
-    try {
-      if (isPython) {
-        setOutput(
-          "Python execution requires the Pyodide runtime (not bundled in this build)."
-        );
+      if (index === -1) {
         return;
       }
 
-      const customConsole = {
-        log: (...args) =>
-          logs.push(
-            args
-              .map((a) =>
-                typeof a === "object"
-                  ? JSON.stringify(a)
-                  : String(a)
-              )
-              .join(" ")
-          ),
-      };
+      const nextIndex = index > 0 ? index - 1 : index + 1;
 
-      const exec = new Function(
-        "console",
-        `const print = console.log;\n${code}`
-      );
+      storageFiles.delete(index);
 
-      exec(customConsole);
+      const remainingFiles = Array.from(storageFiles);
 
-      setOutput(
-        logs.join("\n") || "JS executed successfully."
-      );
-    } catch (err) {
-      setOutput(
-        `Error: ${err?.message || String(err)}`
-      );
-    }
+      if (remainingFiles.length === 0) {
+        setActiveFileId(null);
+        return;
+      }
+
+      const nextFile =
+        remainingFiles[nextIndex] ||
+        remainingFiles[0];
+
+      if (activeFileId === fileId) {
+        setActiveFileId(nextFile.id);
+      }
+    },
+    [activeFileId]
+  );
+
+  const handleRun = () => {
+    window.dispatchEvent(
+      new CustomEvent("trigger-run-code")
+    );
   };
 
-  const lineCount = activeFile
-    ? activeFile.content.split("\n").length
-    : 0;
+  const allUsers = [
+    ...(self
+      ? [
+          {
+            id: self.id,
+            name: self.info?.name || "You",
+            color:
+              self.info?.color || "#00E5FF",
+            isSelf: true,
+          },
+        ]
+      : []),
+    ...others.map((user) => ({
+      id: user.connectionId,
+      name: user.info?.name || "User",
+      color:
+        user.info?.color || "#8E44AD",
+      isSelf: false,
+    })),
+  ];
+
+  const onlineCount = allUsers.length;
 
   return (
-    <div className="relative h-screen w-full bg-background text-foreground overflow-hidden flex">
-      {/* Ambient glows */}
-      <div className="absolute top-[-10%] left-[-5%] w-[420px] h-[420px] rounded-full bg-quartz/15 blur-[120px] pointer-events-none" />
-
-      <div className="absolute bottom-[-10%] right-[-5%] w-[420px] h-[420px] rounded-full bg-ion/10 blur-[130px] pointer-events-none" />
-
-      {/* =====================================================
-          DESKTOP ACTIVITY RAIL
-          ===================================================== */}
-      <div className="hidden sm:flex relative z-20 w-14 shrink-0 border-r border-hairline bg-surface/60 flex-col items-center py-5 gap-5">
+    <div className="relative h-screen w-full bg-[#0a0a0a] text-[#ededed] overflow-hidden flex">
+      {/* Desktop activity rail */}
+      <div className="hidden sm:flex relative z-20 w-14 shrink-0 border-r border-white/10 bg-white/[0.03] flex-col items-center py-5 gap-5">
         <Link
           to="/"
-          className="text-foreground hover:text-ion transition-colors"
+          className="text-gray-300 hover:text-white transition-colors"
           aria-label="Home"
         >
           <Home size={20} />
         </Link>
 
-        <div className="h-px w-6 bg-hairline" />
+        <div className="h-px w-6 bg-white/10" />
 
         <button
           onClick={addFile}
-          className="text-muted-foreground hover:text-ion transition-colors"
+          className="text-gray-500 hover:text-white transition-colors"
           aria-label="New file"
         >
           <Plus size={20} />
         </button>
 
+        {/* Real online avatars */}
         <div className="mt-auto flex -space-x-2">
-          {["A", "K"].map((s, i) => (
+          {allUsers.slice(0, 4).map((user) => (
             <span
-              key={s}
-              className="w-6 h-6 rounded-full border border-hairline grid place-items-center text-[10px] font-mono animate-pulse-soft"
+              key={user.id}
+              title={user.name}
+              className="grid h-6 w-6 place-items-center rounded-full border border-white/10 text-[9px] font-mono"
               style={{
-                background:
-                  i === 0
-                    ? "#00E5FF22"
-                    : "#8E44AD22",
-                color:
-                  i === 0
-                    ? "#00E5FF"
-                    : "#8E44AD",
+                backgroundColor: `${user.color}22`,
+                color: user.color,
               }}
             >
-              {s}
+              {getInitials(user.name)}
             </span>
           ))}
         </div>
       </div>
 
-      {/* =====================================================
-          DESKTOP FILE EXPLORER
-          ===================================================== */}
-      <aside className="hidden sm:flex relative z-20 w-60 shrink-0 border-r border-hairline bg-surface/40 flex-col">
-        <div className="px-5 py-5 border-b border-hairline">
-          <span className="font-mono text-[11px] tracking-[0.25em] text-muted-foreground">
+      {/* Explorer */}
+      <aside className="hidden sm:flex relative z-20 w-60 shrink-0 border-r border-white/10 bg-white/[0.02] flex-col">
+        <div className="px-5 py-5 border-b border-white/5 flex items-center justify-between">
+          <span className="font-mono text-[11px] tracking-[0.25em] text-gray-500">
             EXPLORER
           </span>
+
+          <button
+            onClick={addFile}
+            className="text-gray-600 hover:text-white transition-colors"
+            aria-label="New file"
+          >
+            <Plus size={16} />
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-2 px-2 flex flex-col gap-1">
-          {files.map((f) => (
+        <div className="flex-1 overflow-y-auto py-2 px-2">
+          {files?.map((file) => (
             <div
-              key={f.id}
-              onClick={() => setActiveId(f.id)}
-              className={`group flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer text-sm transition-colors ${
-                activeId === f.id
-                  ? "bg-foreground/10 text-foreground"
-                  : "text-muted-foreground hover:bg-foreground/5"
+              key={file.id}
+              onClick={() =>
+                setActiveFileId(file.id)
+              }
+              className={`group flex items-center justify-between rounded-md px-3 py-2.5 text-sm cursor-pointer transition-colors ${
+                activeFileId === file.id
+                  ? "bg-white/10 text-white"
+                  : "text-gray-400 hover:bg-white/5"
               }`}
             >
-              <div className="flex items-center gap-2.5 truncate">
+              <div className="flex items-center gap-2 truncate min-w-0">
                 <FileText
                   size={15}
-                  className="opacity-60 shrink-0"
+                  className="shrink-0 opacity-60"
                 />
 
                 <span className="truncate">
-                  {f.name}
+                  {file.name}
                 </span>
               </div>
 
               <X
                 size={13}
-                className="opacity-0 group-hover:opacity-100 hover:text-destructive transition-all"
+                className="shrink-0 opacity-0 group-hover:opacity-100 hover:text-red-400 transition-all"
                 onClick={(e) => {
                   e.stopPropagation();
-                  deleteFile(f.id);
+                  deleteFile(file.id);
                 }}
               />
             </div>
           ))}
         </div>
 
-        <div className="p-4 border-t border-hairline">
+        <div className="p-4 border-t border-white/5">
           <button
-            onClick={runCode}
-            className="w-full bg-ion text-ion-foreground text-xs uppercase tracking-widest font-semibold py-3 rounded-md hover:opacity-90 transition-opacity"
+            onClick={handleRun}
+            disabled={!activeFileId}
+            className="w-full rounded-md bg-white py-3 text-xs font-semibold uppercase tracking-widest text-black hover:bg-gray-200 disabled:opacity-30 disabled:hover:bg-white transition-colors"
           >
             Run Code
           </button>
         </div>
       </aside>
 
-      {/* =====================================================
-          MAIN WORKSPACE
-          ===================================================== */}
-      <main className="relative z-10 flex-1 flex flex-col min-w-0">
-        {/* ===================================================
-            MOBILE HEADER
-            =================================================== */}
-        <header className="sm:hidden h-14 shrink-0 border-b border-hairline bg-surface/80 backdrop-blur-md flex items-center px-3 gap-2">
-          <Link
-            to="/"
-            className="shrink-0 w-9 h-9 rounded-lg grid place-items-center text-muted-foreground hover:text-ion"
-            aria-label="Home"
-          >
-            <Home size={18} />
-          </Link>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[9px] tracking-widest text-muted-foreground/60">
-                ROOM
-              </span>
-
-              <span className="font-mono text-xs text-foreground truncate">
-                {roomId}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            <Users size={14} />
-
-            <span className="font-mono text-[10px]">
-              2
-            </span>
-          </div>
-
-          <button
-            onClick={addFile}
-            className="shrink-0 w-9 h-9 rounded-lg grid place-items-center bg-foreground/5 text-muted-foreground hover:text-ion"
-            aria-label="New file"
-          >
-            <Plus size={18} />
-          </button>
-
-          <button
-            onClick={runCode}
-            className="shrink-0 w-9 h-9 rounded-lg grid place-items-center bg-ion text-ion-foreground"
-            aria-label="Run code"
-          >
-            <Play size={16} fill="currentColor" />
-          </button>
-        </header>
-
-        {/* ===================================================
-            DESKTOP HEADER
-            =================================================== */}
-        <header className="hidden sm:flex h-14 shrink-0 items-center justify-between border-b border-hairline px-6">
-          <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
-            <span className="tracking-widest text-muted-foreground/70">
+      {/* Main */}
+      <main className="relative z-10 flex min-w-0 flex-1 flex-col">
+        {/* Header */}
+        <header className="h-14 shrink-0 flex items-center justify-between border-b border-white/5 bg-[#121212] px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="hidden sm:inline font-mono text-[10px] tracking-widest text-gray-600">
               ROOM CODE
             </span>
 
-            <span className="text-foreground tracking-tight select-all">
+            <span className="font-mono text-xs text-gray-300 select-all truncate max-w-[180px]">
               {roomId}
             </span>
 
-            {isPython && (
-              <span className="text-ion/70 text-[10px] ml-4">
-                Python loads when you run the file
-              </span>
-            )}
+            <span
+              className={`hidden sm:inline text-[10px] font-mono ${
+                status === "connected"
+                  ? "text-emerald-400"
+                  : status === "connecting" ||
+                      status === "reconnecting"
+                    ? "text-amber-400"
+                    : "text-red-400"
+              }`}
+            >
+              {status}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 text-muted-foreground text-xs">
+          <div className="flex items-center gap-2 text-xs text-gray-500">
             <Users size={14} />
 
             <span className="font-mono">
-              2 live
+              {onlineCount}{" "}
+              {onlineCount === 1
+                ? "live"
+                : "live"}
             </span>
           </div>
         </header>
 
-        {/* ===================================================
-            MOBILE FILE BAR
-            =================================================== */}
-        <div className="sm:hidden shrink-0 border-b border-hairline bg-[#0d0d0f]">
-          <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto">
-            {files.map((f) => (
+        {/* Mobile file bar */}
+        <div className="sm:hidden shrink-0 border-b border-white/5 bg-[#0d0d0f]">
+          <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
+            {files?.map((file) => (
               <button
-                key={f.id}
-                onClick={() => setActiveId(f.id)}
-                className={`
-                  shrink-0
-                  flex items-center gap-2
-                  px-3 py-1.5
-                  rounded-md
-                  text-xs
-                  font-mono
-                  transition-colors
-                  ${
-                    activeId === f.id
-                      ? "bg-foreground/10 text-foreground"
-                      : "text-muted-foreground"
-                  }
-                `}
+                key={file.id}
+                onClick={() =>
+                  setActiveFileId(file.id)
+                }
+                className={`flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-mono transition-colors ${
+                  activeFileId === file.id
+                    ? "bg-white/10 text-white"
+                    : "text-gray-500"
+                }`}
               >
                 <FileText size={13} />
-
-                <span>
-                  {f.name}
-                </span>
+                {file.name}
               </button>
             ))}
+
+            <button
+              onClick={addFile}
+              className="shrink-0 rounded-md p-1.5 text-gray-500 hover:text-white"
+              aria-label="New file"
+            >
+              <Plus size={15} />
+            </button>
           </div>
         </div>
 
-        {/* ===================================================
-            EMPTY STATE
-            =================================================== */}
-        {!activeFile ? (
-          <div className="flex-1 grid place-items-center text-muted-foreground text-xs uppercase tracking-widest font-mono px-6 text-center">
-            Create or select a file to start coding.
-          </div>
-        ) : (
-          <div className="flex-1 flex flex-col min-h-0">
-            {/* =================================================
-                CODE EDITOR
-                ================================================= */}
-            <div className="flex-1 flex min-h-0 bg-[#101013]">
-              {/* Line numbers */}
-              <div className="shrink-0 w-10 sm:w-12 py-3 text-right font-mono text-[11px] sm:text-xs text-muted-foreground/40 select-none border-r border-hairline">
-                {Array.from({
-                  length: lineCount,
-                }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="pr-2 sm:pr-3 leading-6"
-                  >
-                    {i + 1}
-                  </div>
-                ))}
-              </div>
-
-              {/* Editor */}
-              <textarea
-                value={activeFile.content}
-                onChange={(e) =>
-                  updateContent(e.target.value)
-                }
-                spellCheck={false}
-                className="
-                  flex-1
-                  w-full
-                  min-w-0
-                  resize-none
-                  bg-transparent
-                  text-foreground
-                  font-mono
-                  text-[13px]
-                  sm:text-sm
-                  leading-6
-                  p-3
-                  outline-none
-                "
-                style={{ tabSize: 2 }}
-              />
+        {/* Editor */}
+        <div className="min-h-0 flex-1">
+          {!activeFileId ? (
+            <div className="flex h-full items-center justify-center px-6 text-center font-mono text-xs uppercase tracking-widest text-gray-600">
+              Create a file to start coding.
             </div>
-
-            {/* =================================================
-                TERMINAL
-                ================================================= */}
-            <div className="h-32 sm:h-48 shrink-0 border-t border-hairline bg-[#0c0c0e] p-3 sm:p-4 font-mono text-xs overflow-auto flex flex-col">
-              <div className="flex justify-between items-center mb-2">
-                <span className="flex items-center gap-2 text-muted-foreground uppercase text-[9px] sm:text-[10px] tracking-widest">
-                  <Terminal size={12} />
-
-                  Terminal Output
-                </span>
-
-                <span className="text-muted-foreground/60 text-[9px] sm:text-[10px]">
-                  {activeFile.name}
-                </span>
-              </div>
-
-              <pre className="text-ion whitespace-pre-wrap">
-                {output || "Waiting for execution..."}
-              </pre>
-            </div>
-          </div>
-        )}
+          ) : (
+            <CollaborativeEditor
+              activeFileId={activeFileId}
+            />
+          )}
+        </div>
       </main>
     </div>
+  );
+}
+
+export default function Room() {
+  const { roomId } = useParams();
+
+  if (!roomId) {
+    return null;
+  }
+
+  return (
+    <LiveRoom roomId={roomId}>
+      <RoomWorkspace />
+    </LiveRoom>
   );
 }
