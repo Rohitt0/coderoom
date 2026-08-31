@@ -111,9 +111,4 @@ Planned improvements include:
 
 This project is currently available for personal and educational use.
 
-```
 
-One thing I'd change before putting this on GitHub: **don't include the “Python execution support” and “production hardening” claims unless they match the current implementation you intend to ship.** Your dependency list shows the project has the pieces for a fairly broad feature set, but the README should describe the actual application rather than the dependency tree. 
-
-Your repository: :contentReference[oaicite:3]{index=3}
-```
