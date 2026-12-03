@@ -3,6 +3,8 @@
 
 CodeRoom is a real-time collaborative coding environment built for working on code together in shared rooms.
 
+GitHub sign-in is available as an opt-in integration. See [GitHub login setup](GITHUB-LOGIN.md) for backend credentials, local setup, and deployment routing.
+
 <img width="1919" height="958" alt="image" src="https://github.com/user-attachments/assets/b62174c8-89e9-41ca-95e5-ccf24617bd58" />
 Try here: https://coderoom-m7fl.vercel.app
 

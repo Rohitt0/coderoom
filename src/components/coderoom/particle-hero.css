@@ -1,0 +1,261 @@
+.particle-hero {
+  --hero-gutter: clamp(24px, 4.6vw, 100px);
+  position: relative;
+  isolation: isolate;
+  min-height: max(760px, 100svh);
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: #050505;
+  color: #f1f1ef;
+}
+.particle-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 49% 40%;
+  pointer-events: none;
+}
+.particle-hero::after {
+  content: "";
+  position: absolute;
+  inset: 55% 0 0;
+  z-index: -2;
+  background: linear-gradient(transparent, rgb(0 0 0 / 72%));
+  pointer-events: none;
+}
+.particle-hero-guides {
+  position: absolute;
+  inset: 0 var(--hero-gutter);
+  border-inline: 1px solid rgb(255 255 255 / 5%);
+  z-index: -1;
+  pointer-events: none;
+}
+.particle-nav {
+  position: relative;
+  z-index: 1;
+  min-height: 88px;
+  padding: 20px var(--hero-gutter);
+  display: flex;
+  align-items: center;
+  gap: clamp(25px, 3vw, 55px);
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+.particle-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.7px;
+}
+.particle-nav nav {
+  display: flex;
+  gap: 25px;
+}
+.particle-nav nav a,
+.particle-account {
+  font-size: 12px;
+  color: #c5c5c5;
+}
+.particle-account {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  padding: 10px 0;
+}
+.particle-menu-toggle {
+  display: none;
+}
+.particle-microcopy {
+  z-index: 1;
+  position: absolute;
+  top: 49%;
+  width: 100%;
+  padding: 0 var(--hero-gutter) 8px;
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid rgb(255 255 255 / 6%);
+  color: #c2c2c2;
+  font-size: 10px;
+  letter-spacing: 0.1px;
+}
+.particle-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: start;
+  gap: clamp(30px, 5vw, 90px);
+  margin-top: auto;
+  padding: 470px var(--hero-gutter) clamp(55px, 7vh, 90px);
+}
+.particle-content h1 {
+  margin: 0;
+  font-size: clamp(36px, 3.95vw, 76px);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-weight: 400;
+}
+.particle-intro {
+  max-width: 480px;
+  padding-top: 4px;
+}
+.particle-intro p {
+  color: #c6c6c6;
+  font-size: clamp(14px, 1.05vw, 17px);
+  line-height: 1.7;
+  margin: 0;
+}
+.particle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 25px;
+}
+.particle-actions button {
+  display: inline-flex;
+  gap: 15px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 12px 17px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.particle-create {
+  background: #efefed;
+  color: #151515;
+}
+.particle-create:hover {
+  background: #fff;
+}
+.particle-join {
+  color: #e1e1df;
+  background: transparent;
+}
+.particle-join:hover {
+  background: rgb(255 255 255 / 7%);
+  border-color: rgb(255 255 255 / 18%);
+}
+.cr-site .particle-hero a:hover {
+  color: #fff;
+}
+.cr-site .particle-hero :is(a, button):focus-visible {
+  outline: 2px solid #f1f1ef;
+  outline-offset: 5px;
+}
+.particle-nav,
+.particle-content,
+.particle-microcopy {
+  animation: hero-interface-in 400ms ease-out;
+}
+@keyframes hero-interface-in {
+  from {
+    color: #c6c6c6;
+  }
+  to {
+    color: #f1f1ef;
+  }
+}
+@media (min-aspect-ratio: 2/1) {
+  .particle-hero-art {
+    object-fit: contain;
+  }
+}
+@media (max-width: 900px) {
+  .particle-content {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding-top: 430px;
+  }
+  .particle-content h1 {
+    font-size: clamp(34px, 6vw, 52px);
+  }
+  .particle-intro {
+    max-width: 520px;
+  }
+  .particle-microcopy {
+    display: none;
+  }
+  .particle-hero-guides {
+    display: none;
+  }
+  .particle-hero-art {
+    height: 620px;
+    object-position: 49% top;
+  }
+  .particle-hero::after {
+    inset: 380px 0 0;
+    background: linear-gradient(transparent, #050505 250px);
+  }
+}
+@media (max-width: 600px) {
+  .particle-nav {
+    min-height: 76px;
+    padding-block: 16px;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .particle-wordmark {
+    font-size: 17px;
+  }
+  .particle-menu-toggle {
+    display: inline-flex;
+    padding: 8px;
+    margin-right: -8px;
+  }
+  .particle-nav nav {
+    display: none;
+  }
+  .particle-nav nav.is-open {
+    display: flex;
+    flex-basis: 100%;
+    order: 4;
+    gap: 22px;
+    padding: 12px 0;
+    flex-wrap: wrap;
+  }
+  .particle-hero-art {
+    top: 70px;
+    height: 460px;
+    object-position: 48% top;
+  }
+  .particle-content {
+    padding-top: 370px;
+    padding-bottom: 45px;
+    gap: 22px;
+  }
+  .particle-content h1 {
+    font-size: clamp(27px, 6.8vw, 40px);
+    letter-spacing: -0.04em;
+  }
+  .particle-intro p {
+    font-size: 14px;
+    line-height: 1.75;
+  }
+  .particle-hero::after {
+    inset: 370px 0 0;
+    background: linear-gradient(transparent, #050505 180px);
+  }
+  .particle-actions {
+    gap: 8px;
+    margin-top: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .particle-nav,
+  .particle-content,
+  .particle-microcopy {
+    animation: none;
+  }
+  .particle-hero * {
+    transition: none !important;
+  }
+}

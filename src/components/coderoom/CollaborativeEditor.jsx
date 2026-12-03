@@ -1,106 +1,60 @@
-import React, {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import * as Y from "yjs";
+import { oneDark } from "@codemirror/theme-one-dark";
 
-import {
-  basicSetup,
-  EditorView,
-} from "codemirror";
+import { basicSetup, EditorView } from "codemirror";
 
-import {
-  EditorState,
-} from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 
-import {
-  javascript,
-} from "@codemirror/lang-javascript";
+import { javascript } from "@codemirror/lang-javascript";
 
-import {
-  yCollab,
-} from "y-codemirror.next";
+import { yCollab } from "y-codemirror.next";
 
-import {
-  LiveblocksYjsProvider,
-} from "@liveblocks/yjs";
+import { useSharedDocuments } from './SharedDocuments';
 
-import {
-  useRoom,
-  useSelf,
-  useStorage,
-  useStatus,
-} from "@liveblocks/react/suspense";
+import { useRoom, useSelf, useStorage } from "@liveblocks/react/suspense";
 
-import {
-  Terminal,
-} from "lucide-react";
+import { Terminal } from "lucide-react";
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 
 const DEFAULT_MAIN_CODE =
   "// Welcome to CodeRoom\nconsole.log('Hello, collaborators');\n";
 
-export default function CollaborativeEditor({
-  activeFileId,
-}) {
+export default function CollaborativeEditor({ activeFileId }) {
+  const shared = useSharedDocuments();
   const room = useRoom();
-  const status = useStatus();
   const me = useSelf();
 
-  const files = useStorage(
-    (root) => root.files
-  );
+  const files = useStorage((root) => root.files);
 
-  const [element, setElement] =
-    useState(null);
+  const [element, setElement] = useState(null);
 
-  const [output, setOutput] =
-    useState("");
+  const [output, setOutput] = useState("");
 
-  const [pyodide, setPyodide] =
-    useState(null);
+  const [pyodide, setPyodide] = useState(null);
 
-  const [yjsLength, setYjsLength] =
-    useState(0);
+  const editorViewRef = useRef(null);
 
-  const editorViewRef =
-    useRef(null);
+  const ydocRef = useRef(null);
 
-  const ydocRef =
-    useRef(null);
+  const providerRef = useRef(null);
 
-  const providerRef =
-    useRef(null);
+  const ytextRef = useRef(null);
 
-  const ytextRef =
-    useRef(null);
+  const runCodeRef = useRef(null);
 
-  const runCodeRef =
-    useRef(null);
+  const activeFile = files?.find((file) => file.id === activeFileId);
 
-  const activeFile = files?.find(
-    (file) => file.id === activeFileId
-  );
+  const activeFileName = activeFile?.name || "";
 
-  const activeFileName =
-    activeFile?.name || "";
+  const isPython = activeFileName.toLowerCase().endsWith(".py");
 
-  const isPython =
-    activeFileName
-      .toLowerCase()
-      .endsWith(".py");
+  const userName = me?.info?.name || "Anonymous";
 
-  const userName =
-    me?.info?.name || "Anonymous";
-
-  const editorRef = useCallback(
-    (node) => {
-      setElement(node);
-    },
-    []
-  );
+  const editorRef = useCallback((node) => {
+    setElement(node);
+  }, []);
 
   /*
    * Create a Y.Doc and explicitly connect it
@@ -122,34 +76,18 @@ export default function CollaborativeEditor({
       editorViewRef.current = null;
     }
 
-    if (providerRef.current) {
-      providerRef.current.destroy();
-      providerRef.current = null;
-    }
-
-    if (ydocRef.current) {
-      ydocRef.current.destroy();
-      ydocRef.current = null;
-    }
 
     /*
-     * Create one Y.Doc for this editor.
+     * Reuse the room document so imports and source review see the same Y.Text.
      */
-    const ydoc = new Y.Doc();
+    const ydoc = shared.doc;
 
     /*
-     * Connect that Y.Doc directly to Liveblocks.
+     * SharedDocuments owns the connection for the lifetime of the room.
      */
-    const provider =
-      new LiveblocksYjsProvider(
-        room,
-        ydoc
-      );
+    const provider = shared.provider;
 
-    const ytext =
-      ydoc.getText(
-        activeFileId
-      );
+    const ytext = ydoc.getText(activeFileId);
 
     ydocRef.current = ydoc;
     providerRef.current = provider;
@@ -158,20 +96,11 @@ export default function CollaborativeEditor({
     /*
      * Tell Liveblocks/Yjs who we are.
      */
-    provider.awareness.setLocalStateField(
-      "user",
-      {
-        name: userName,
-        color:
-          me?.info?.color ||
-          "#00E5FF",
-        colorLight:
-          `${
-            me?.info?.color ||
-            "#00E5FF"
-          }80`,
-      }
-    );
+    provider.awareness.setLocalStateField("user", {
+      name: userName,
+      color: me?.info?.color || "#00E5FF",
+      colorLight: `${me?.info?.color || "#00E5FF"}80`,
+    });
 
     /*
      * Track Yjs changes.
@@ -180,67 +109,41 @@ export default function CollaborativeEditor({
      * CodeMirror -> Yjs is working.
      */
     const handleYChange = () => {
-      setYjsLength(
-        ytext.length
-      );
-
-      console.log(
-        "[CodeRoom] Yjs changed:",
-        {
-          room: room.id,
-          file: activeFileId,
-          length: ytext.length,
-          text: ytext.toString(),
-        }
-      );
+      console.log("[CodeRoom] Yjs changed:", {
+        room: room.id,
+        file: activeFileId,
+        length: ytext.length,
+      });
     };
 
-    ytext.observe(
-      handleYChange
-    );
+    ytext.observe(handleYChange);
 
     /*
      * Initialize the default file after
      * the provider has synchronized.
      */
     const initializeSharedText = () => {
-      console.log(
-        "[CodeRoom] Yjs synced:",
-        {
-          room: room.id,
-          file: activeFileId,
-          length: ytext.length,
-        }
-      );
+      console.log("[CodeRoom] Yjs synced:", {
+        room: room.id,
+        file: activeFileId,
+        length: ytext.length,
+      });
 
-      setYjsLength(
-        ytext.length
-      );
-
-      if (
-        ytext.length === 0 &&
-        activeFileName === "main.js"
-      ) {
+      const initialized = ydoc.getMap('coderoom-initialized');
+      if (ytext.length === 0 && activeFileId === 'file-1' && activeFileName === "main.js" && !initialized.get(activeFileId)) {
         ydoc.transact(() => {
-          ytext.insert(
-            0,
-            DEFAULT_MAIN_CODE
-          );
+          initialized.set(activeFileId, true);
+          ytext.insert(0, DEFAULT_MAIN_CODE);
         });
 
-        console.log(
-          "[CodeRoom] Initialized shared main.js"
-        );
+        console.log("[CodeRoom] Initialized shared main.js");
       }
     };
 
     if (provider.synced) {
       initializeSharedText();
     } else {
-      provider.on(
-        "synced",
-        initializeSharedText
-      );
+      provider.on("synced", initializeSharedText);
     }
 
     /*
@@ -248,118 +151,92 @@ export default function CollaborativeEditor({
      * the shared Y.Text.
      */
     if (element) {
-      const undoManager =
-        new Y.UndoManager(
-          ytext
-        );
+      const undoManager = new Y.UndoManager(ytext);
 
-      const state =
-        EditorState.create({
-          /*
-           * IMPORTANT:
-           * Start CodeMirror from the current
-           * shared Y.Text contents.
-           */
-          doc: ytext.toString(),
+      const state = EditorState.create({
+        /*
+         * IMPORTANT:
+         * Start CodeMirror from the current
+         * shared Y.Text contents.
+         */
+        doc: ytext.toString(),
 
-          extensions: [
-            basicSetup,
+        extensions: [
+          basicSetup,
 
-            javascript(),
+          javascript(),
+          oneDark,
 
-            yCollab(
-              ytext,
-              provider.awareness,
-              {
-                undoManager,
-              }
-            ),
+          yCollab(ytext, provider.awareness, {
+            undoManager,
+          }),
 
-            EditorView.theme({
-              "&": {
-                height: "100%",
-                width: "100%",
-                background:
-                  "#101013",
-                color:
-                  "#e3e3e3",
-              },
+          EditorView.theme({
+            "&": {
+              height: "100%",
+              width: "100%",
+              background: "#111111",
+              color: "#e3e3e3",
+            },
 
-              ".cm-editor": {
-                height: "100%",
-              },
+            ".cm-editor": {
+              height: "100%",
+            },
 
-              ".cm-scroller": {
-                overflow: "auto",
-                fontFamily:
-                  "monospace",
-                fontSize:
-                  "14px",
-              },
+            ".cm-scroller": {
+              overflow: "auto",
+              fontFamily: '"JetBrains Mono", monospace',
+              fontSize: "14px",
+            },
 
-              ".cm-content": {
-                minHeight:
-                  "100%",
-                padding:
-                  "12px 0",
-              },
+            ".cm-content": {
+              minHeight: "100%",
+              padding: "20px 0",
+            },
 
-              ".cm-line": {
-                paddingLeft:
-                  "4px",
-              },
+            ".cm-line": {
+              paddingLeft: "4px",
+            },
 
-              ".cm-gutters": {
-                background:
-                  "#101013",
-                color: "#555",
-                borderRight:
-                  "1px solid rgba(255,255,255,0.05)",
-              },
+            ".cm-gutters": {
+              background: "#111111",
+              color: "#999999",
+              borderRight: "1px solid rgba(255,255,255,0.05)",
+            },
 
-              ".cm-cursor": {
-                borderLeftColor:
-                  "#ffffff",
-              },
+            ".cm-cursor": {
+              borderLeftColor: "#ffffff",
+            },
 
-              ".cm-selectionBackground": {
-                background:
-                  "rgba(0,229,255,0.16)",
-              },
+            ".cm-selectionBackground": {
+              background: "rgba(0,229,255,0.16)",
+            },
 
-              "&.cm-focused": {
-                outline:
-                  "none",
-              },
-            }),
-          ],
-        });
+            "&.cm-focused": {
+              outline: "none",
+            },
+          }),
+        ],
+      });
 
-      const view =
-        new EditorView({
-          state,
-          parent: element,
-        });
+      const view = new EditorView({
+        state,
+        parent: element,
+      });
 
-      editorViewRef.current =
-        view;
+      editorViewRef.current = view;
 
-      console.log(
-        "[CodeRoom] CodeMirror connected:",
-        {
-          room: room.id,
-          file: activeFileId,
-          yjsLength:
-            ytext.length,
-        }
-      );
+      console.log("[CodeRoom] CodeMirror connected:", {
+        room: room.id,
+        file: activeFileId,
+        yjsLength: ytext.length,
+      });
 
       /*
        * Clean up UndoManager when the editor
        * is destroyed.
        */
-      const originalDestroy =
-        view.destroy.bind(view);
+      const originalDestroy = view.destroy.bind(view);
 
       view.destroy = () => {
         undoManager.destroy();
@@ -368,28 +245,22 @@ export default function CollaborativeEditor({
     }
 
     return () => {
-      ytext.unobserve(
-        handleYChange
-      );
+      ytext.unobserve(handleYChange);
 
-      provider.off(
-        "synced",
-        initializeSharedText
-      );
+      provider.off("synced", initializeSharedText);
 
       if (editorViewRef.current) {
         editorViewRef.current.destroy();
         editorViewRef.current = null;
       }
 
-      provider.destroy();
-      ydoc.destroy();
 
       providerRef.current = null;
       ydocRef.current = null;
       ytextRef.current = null;
     };
   }, [
+    shared,
     room,
     room?.id,
     element,
@@ -408,70 +279,42 @@ export default function CollaborativeEditor({
     }
 
     if (!window.loadPyodide) {
-      await new Promise(
-        (resolve, reject) => {
-          const existing =
-            document.querySelector(
-              'script[data-pyodide-loader="true"]'
-            );
+      await new Promise((resolve, reject) => {
+        const existing = document.querySelector(
+          'script[data-pyodide-loader="true"]',
+        );
 
-          if (existing) {
-            existing.addEventListener(
-              "load",
-              resolve,
-              { once: true }
-            );
+        if (existing) {
+          existing.addEventListener("load", resolve, { once: true });
 
-            existing.addEventListener(
-              "error",
-              () =>
-                reject(
-                  new Error(
-                    "Failed to load Pyodide."
-                  )
-                ),
-              { once: true }
-            );
-
-            return;
-          }
-
-          const script =
-            document.createElement(
-              "script"
-            );
-
-          script.src =
-            "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js";
-
-          script.async = true;
-
-          script.dataset.pyodideLoader =
-            "true";
-
-          script.onload =
-            resolve;
-
-          script.onerror =
-            () =>
-              reject(
-                new Error(
-                  "Failed to load Pyodide."
-                )
-              );
-
-          document.head.appendChild(
-            script
+          existing.addEventListener(
+            "error",
+            () => reject(new Error("Failed to load Pyodide.")),
+            { once: true },
           );
+
+          return;
         }
-      );
+
+        const script = document.createElement("script");
+
+        script.src = "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js";
+
+        script.async = true;
+
+        script.dataset.pyodideLoader = "true";
+
+        script.onload = resolve;
+
+        script.onerror = () => reject(new Error("Failed to load Pyodide."));
+
+        document.head.appendChild(script);
+      });
     }
 
-    const py =
-      await window.loadPyodide({
-        indexURL:
-          "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/",
-      });
+    const py = await window.loadPyodide({
+      indexURL: "https://cdn.jsdelivr.net/pyodide/v0.25.0/full/",
+    });
 
     setPyodide(py);
 
@@ -486,48 +329,32 @@ export default function CollaborativeEditor({
       return;
     }
 
-    const ydoc =
-      ydocRef.current;
+    const ydoc = ydocRef.current;
 
     if (!ydoc) {
-      setOutput(
-        "Yjs document is not ready."
-      );
+      setOutput("Yjs document is not ready.");
       return;
     }
 
-    const code =
-      ydoc
-        .getText(activeFileId)
-        .toString();
+    const code = ydoc.getText(activeFileId).toString();
 
     const logs = [];
 
     try {
       if (isPython) {
-        setOutput(
-          "Loading Python..."
-        );
+        setOutput("Loading Python...");
 
-        const py =
-          await loadPython();
+        const py = await loadPython();
 
         py.setStdout({
           batched: (message) => {
-            logs.push(
-              String(message)
-            );
+            logs.push(String(message));
           },
         });
 
-        await py.runPythonAsync(
-          code
-        );
+        await py.runPythonAsync(code);
 
-        setOutput(
-          logs.join("\n") ||
-            "Python executed."
-        );
+        setOutput(logs.join("\n") || "Python executed.");
 
         return;
       }
@@ -537,60 +364,39 @@ export default function CollaborativeEditor({
           logs.push(
             args
               .map((value) => {
-                if (
-                  typeof value ===
-                  "object"
-                ) {
+                if (typeof value === "object") {
                   try {
-                    return JSON.stringify(
-                      value
-                    );
+                    return JSON.stringify(value);
                   } catch {
-                    return String(
-                      value
-                    );
+                    return String(value);
                   }
                 }
 
-                return String(
-                  value
-                );
+                return String(value);
               })
-              .join(" ")
+              .join(" "),
           );
         },
       };
 
-      const execute =
-        new Function(
-          "console",
-          `const print = console.log;\n${code}`
-        );
-
-      execute(
-        customConsole
+      const execute = new Function(
+        "console",
+        `const print = console.log;\n${code}`,
       );
 
-      setOutput(
-        logs.join("\n") ||
-          "JS executed successfully."
-      );
+      execute(customConsole);
+
+      setOutput(logs.join("\n") || "JS executed successfully.");
     } catch (error) {
       setOutput(
-        `${
-          isPython
-            ? "Python Error"
-            : "Error"
-        }: ${
-          error?.message ||
-          String(error)
-        }`
+        `${isPython ? "Python Error" : "Error"}: ${
+          error?.message || String(error)
+        }`,
       );
     }
   };
 
-  runCodeRef.current =
-    runCode;
+  runCodeRef.current = runCode;
 
   /*
    * Global Run Code button.
@@ -600,72 +406,43 @@ export default function CollaborativeEditor({
       runCodeRef.current?.();
     };
 
-    window.addEventListener(
-      "trigger-run-code",
-      handler
-    );
+    window.addEventListener("trigger-run-code", handler);
 
     return () => {
-      window.removeEventListener(
-        "trigger-run-code",
-        handler
-      );
+      window.removeEventListener("trigger-run-code", handler);
     };
   }, []);
 
   return (
-    <div className="flex h-full flex-col bg-[#101013]">
-      {/* Editor */}
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={editorRef}
-          className="absolute inset-0"
-        />
-      </div>
-
-      {/* Terminal */}
-      <div className="h-32 sm:h-48 shrink-0 border-t border-white/5 bg-[#0c0c0e] p-3 sm:p-4 font-mono text-xs overflow-auto">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-gray-500">
-            <Terminal size={12} />
-            Terminal Output
+    <PanelGroup direction="vertical" autoSaveId="coderoom-editor-output" className="cr-editor">
+      <Panel id="code-text" order={1} defaultSize={72} minSize={30} className="cr-editor-mount">
+        <div ref={editorRef} className="absolute inset-0" />
+      </Panel>
+      <PanelResizeHandle className="workspace-resize-handle output-resize-handle" aria-label="Resize output panel" title="Drag to resize output · Arrow keys to adjust" hitAreaMargins={{ coarse: 16, fine: 6 }} />
+      <Panel id="code-output" order={2} defaultSize={28} minSize={12} maxSize={70}>
+      <section className="cr-terminal" aria-label="Terminal output">
+        <div className="terminal-heading">
+          <span>
+            <Terminal size={13} />
+            OUTPUT · {isPython ? "PYTHON" : "JAVASCRIPT"}
           </span>
-
-          <span className="text-[10px] text-gray-600">
-            {activeFileName}
-          </span>
-        </div>
-
-        <div className="mb-2 flex items-center gap-3 text-[9px] uppercase tracking-widest">
-          <span
-            className={
-              status === "connected"
-                ? "text-emerald-400"
-                : status ===
-                      "connecting" ||
-                    status ===
-                      "reconnecting"
-                  ? "text-amber-400"
-                  : "text-red-400"
-            }
+          <button
+            onClick={() => setOutput("")}
+            aria-label="Clear terminal output"
           >
-            Liveblocks: {status}
-          </span>
-
-          <span className="text-gray-600">
-            Yjs chars: {yjsLength}
-          </span>
-
-          <span className="text-gray-600">
-            {userName}
-          </span>
+            Clear
+          </button>
         </div>
-
-        <pre className="whitespace-pre-wrap text-green-400">
+        <pre
+          role="log"
+          aria-live="polite"
+          className={output ? "" : "terminal-empty"}
+        >
           {output ||
-            "Waiting for execution..."}
+            "Ready when you are. Run your code to see the output here."}
         </pre>
-      </div>
-    </div>
+      </section>
+      </Panel>
+    </PanelGroup>
   );
 }

@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/room-api/:path*",
+      "destination": "https://coderoom-server-mvba.onrender.com/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

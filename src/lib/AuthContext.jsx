@@ -2,10 +2,15 @@ import React, { createContext, useState, useContext, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
 import { appParams } from '@/lib/app-params';
 import { createAxiosClient } from '@base44/sdk/dist/utils/axios-client';
+import { GithubAuthProvider, githubAuthEnabled, useGithubAuth } from './githubAuth';
 
-const AuthContext = createContext();
+const AuthContext = createContext(undefined);
 
-export const AuthProvider = ({ children }) => {
+export const AuthProvider = ({ children }) => githubAuthEnabled
+  ? <GithubAuthProvider>{children}</GithubAuthProvider>
+  : <GithubAuthProvider><Base44AuthProvider>{children}</Base44AuthProvider></GithubAuthProvider>;
+
+const Base44AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
@@ -153,8 +158,12 @@ export const AuthProvider = ({ children }) => {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
+  const githubContext = useGithubAuth();
+  if (githubAuthEnabled) return githubContext;
   if (!context) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
-  return context;
+  // Separate identities: a GitHub session never links or merges Base44 accounts.
+  if (githubContext?.user) return githubContext;
+  return { ...context, navigateToLogin: githubContext.navigateToLogin };
 };

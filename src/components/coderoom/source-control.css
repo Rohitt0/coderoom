@@ -1,0 +1,21 @@
+.source-control { width: min(440px, 100%); min-width: 280px; overflow: auto; padding: 20px; background: #141414; border-left: 1px solid #333; color: #eee; font-size: 13px; }
+.source-control header { display: flex; align-items: center; justify-content: space-between; }
+.source-control h2 { font-size: 18px; font-weight: 500; }
+.source-control h3 { margin-top: 24px; overflow-wrap: anywhere; }
+.source-control p { color: #aaa; line-height: 1.6; margin: 12px 0; }
+.source-control a { display: block; text-decoration: underline; margin: 12px 0; }
+.source-control button, .source-control input, .source-control select, .source-control textarea { border: 1px solid #454545; border-radius: 5px; padding: 9px; background: #202020; color: #eee; font: inherit; }
+.source-control button { margin: 6px 0; }
+.source-control button:disabled { opacity: .45; cursor: not-allowed; }
+.source-control :focus-visible { outline: 2px solid #ddd; outline-offset: 3px; }
+.source-control label { display: block; margin: 14px 0; }
+.source-control input, .source-control select, .source-control textarea { display: block; width: 100%; margin-top: 6px; }
+.source-control details { border-top: 1px solid #333; padding: 10px 0; }
+.source-control summary { cursor: pointer; overflow-wrap: anywhere; }
+.source-control pre { font: 12px/1.6 'JetBrains Mono', monospace; max-height: 400px; overflow: auto; margin: 12px 0; }
+.source-control pre span { display: inline; }
+.source-control .diff-add { background: #21372c; color: #d1efdc; }
+.source-control .diff-remove { background: #412b2b; color: #f4d5d5; }
+.source-control .source-error { color: #f4bcbc; }
+@media(max-width: 900px) { .source-control { position: absolute; inset: 70px 0 28px auto; z-index: 20; width: min(440px, 100%); } }
+@media(max-width: 600px) { .source-control-label { display: none; } }

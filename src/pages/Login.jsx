@@ -4,7 +4,9 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LogIn, Mail, Lock, Loader2 } from "lucide-react";
+import { Github, LogIn, Mail, Lock, Loader2 } from "lucide-react";
+import { authServer, useGithubAuth, githubAuthEnabled } from '@/lib/githubAuth';
+import { getGithubConfig } from '@/lib/authService';
 import AuthLayout from "@/components/AuthLayout";
 import GoogleIcon from "@/components/GoogleIcon";
 import { safeReturnTo } from "@/lib/authReturnTo";
@@ -17,6 +19,15 @@ export default function Login() {
   // Post-login destination (e.g. the MCP OAuth consent page sends users here
   // with returnTo so the grant flow can resume). Same-origin paths only.
   const returnTo = safeReturnTo();
+  const github = useGithubAuth();
+  const cancelled = new URLSearchParams(window.location.search).get('error');
+  const handleGithub = async (event) => {
+    event.preventDefault(); setError(''); setLoading(true);
+    try {
+      await getGithubConfig(authServer);
+      window.location.assign(`${authServer}/api/auth/github?returnTo=${encodeURIComponent(returnTo)}`);
+    } catch (failure) { setError(failure.message || 'Cannot reach GitHub sign-in. Please retry.'); setLoading(false); }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -53,6 +64,15 @@ export default function Login() {
         </>
       }
     >
+      <a className="flex w-full items-center justify-center gap-3 rounded-md bg-white px-4 py-3 mb-4 text-sm font-medium text-black hover:bg-neutral-200 focus-visible:outline focus-visible:outline-offset-4"
+        aria-disabled={loading} onClick={loading ? event => event.preventDefault() : handleGithub}
+        href={`${authServer}/api/auth/github?returnTo=${encodeURIComponent(returnTo)}`}><Github size={18} /> {loading ? 'Connecting…' : 'Continue with GitHub'}</a>
+      <p className="text-sm text-muted-foreground mb-5">Sign in with your identity. Repository access is a separate, optional step. Existing accounts are not merged.</p>
+      {(cancelled || github?.authError) && <p role="alert" className="mb-4 text-sm text-red-300">{cancelled ? 'GitHub sign-in was cancelled, expired, or could not finish. Try Continue with GitHub again.' : github.authError.message} <button className="underline" onClick={github?.checkUserAuth}>Retry connection</button></p>}
+      {github?.user && <p className="mb-4 text-sm">Signed in as {github.user.full_name}. <a className="underline" href={returnTo}>Continue to workspace</a></p>}
+      <Link className="block mb-6 text-sm underline" to={returnTo.startsWith('/room/') ? returnTo : '/'}>Continue as a guest</Link>
+      {error && <div role="alert" className="mb-4 text-sm text-red-300">{error}</div>}
+      {!githubAuthEnabled && <>
       <Button
         variant="outline"
         className="w-full h-12 text-sm font-medium mb-6"
@@ -70,12 +90,6 @@ export default function Login() {
           <span className="bg-card px-3 text-muted-foreground">or</span>
         </div>
       </div>
-
-      {error && (
-        <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
-          {error}
-        </div>
-      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
@@ -127,6 +141,7 @@ export default function Login() {
           )}
         </Button>
       </form>
+      </>}
     </AuthLayout>
   );
 }

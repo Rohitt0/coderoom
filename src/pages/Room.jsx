@@ -3,14 +3,16 @@ import { useParams, Link } from "react-router-dom";
 import {
   FileText,
   Plus,
-  X,
-  Home,
   Users,
+  Code2,
+  Play,
+  Link as LinkIcon,
+  PanelLeft,
+  GitBranch,
 } from "lucide-react";
 
 import {
   useStorage,
-  useMutation,
   useOthers,
   useSelf,
   useStatus,
@@ -18,6 +20,13 @@ import {
 
 import LiveRoom from "@/components/coderoom/LiveRoom";
 import CollaborativeEditor from "@/components/coderoom/CollaborativeEditor";
+import FileExplorer from "@/components/coderoom/FileExplorer";
+import { SharedDocuments } from '@/components/coderoom/SharedDocuments';
+import SourceControl from '@/components/coderoom/SourceControl';
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import { filePath, isFolder } from "@/components/coderoom/fileTree";
+import "@/coderoom.css";
+import "@/components/coderoom/file-explorer.css";
 
 function getInitials(name = "U") {
   return name
@@ -32,86 +41,51 @@ function getInitials(name = "U") {
 function RoomWorkspace() {
   const { roomId } = useParams();
 
-  const files = useStorage((root) => root.files);
+  const files = /** @type {readonly {id: string, name: string, kind?: string, parentId?: string}[]} */ (useStorage((root) => root.files));
   const others = useOthers();
   const self = useSelf();
   const status = useStatus();
 
   const [activeFileId, setActiveFileId] = useState(null);
+  const [showFiles, setShowFiles] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 640px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 640px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const [showSource, setShowSource] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
+  const [fileRequest, setFileRequest] = useState(null);
+  const documents = (files || []).filter((file) => !isFolder(file));
+  const addFile = () => setFileRequest({ action: 'file', name: '', parentId: null });
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setShareMessage("Room link copied");
+    } catch {
+      setShareMessage("Copy the room link from your address bar.");
+    }
+  };
 
   // Automatically select the first file.
   useEffect(() => {
-    if (!files?.length) {
+    const available = (files || []).filter((file) => !isFolder(file));
+    if (!available.length) {
       setActiveFileId(null);
       return;
     }
 
-    const activeStillExists = files.some(
-      (file) => file.id === activeFileId
-    );
+    const activeStillExists = available.some((file) => file.id === activeFileId);
 
     if (!activeStillExists) {
-      setActiveFileId(files[0].id);
+      setActiveFileId(available[0].id);
     }
   }, [files, activeFileId]);
 
-  const addFile = useMutation(({ storage }) => {
-    const fileName = window.prompt("Enter file name:");
-
-    if (!fileName?.trim()) {
-      return;
-    }
-
-    const newFile = {
-      id: `file-${Date.now()}`,
-      name: fileName.trim(),
-    };
-
-    const storageFiles = storage.get("files");
-
-    storageFiles.push(newFile);
-
-    setActiveFileId(newFile.id);
-  }, []);
-
-  const deleteFile = useMutation(
-    ({ storage }, fileId) => {
-      const storageFiles = storage.get("files");
-
-      const index = storageFiles.findIndex(
-        (file) => file.id === fileId
-      );
-
-      if (index === -1) {
-        return;
-      }
-
-      const nextIndex = index > 0 ? index - 1 : index + 1;
-
-      storageFiles.delete(index);
-
-      const remainingFiles = Array.from(storageFiles);
-
-      if (remainingFiles.length === 0) {
-        setActiveFileId(null);
-        return;
-      }
-
-      const nextFile =
-        remainingFiles[nextIndex] ||
-        remainingFiles[0];
-
-      if (activeFileId === fileId) {
-        setActiveFileId(nextFile.id);
-      }
-    },
-    [activeFileId]
-  );
-
   const handleRun = () => {
-    window.dispatchEvent(
-      new CustomEvent("trigger-run-code")
-    );
+    window.dispatchEvent(new CustomEvent("trigger-run-code"));
   };
 
   const allUsers = [
@@ -120,8 +94,8 @@ function RoomWorkspace() {
           {
             id: self.id,
             name: self.info?.name || "You",
-            color:
-              self.info?.color || "#00E5FF",
+            avatar: self.info?.avatar,
+            color: self.info?.color || "#00E5FF",
             isSelf: true,
           },
         ]
@@ -129,8 +103,8 @@ function RoomWorkspace() {
     ...others.map((user) => ({
       id: user.connectionId,
       name: user.info?.name || "User",
-      color:
-        user.info?.color || "#8E44AD",
+      avatar: user.info?.avatar,
+      color: user.info?.color || "#8E44AD",
       isSelf: false,
     })),
   ];
@@ -138,190 +112,127 @@ function RoomWorkspace() {
   const onlineCount = allUsers.length;
 
   return (
-    <div className="relative h-screen w-full bg-[#0a0a0a] text-[#ededed] overflow-hidden flex">
-      {/* Desktop activity rail */}
-      <div className="hidden sm:flex relative z-20 w-14 shrink-0 border-r border-white/10 bg-white/[0.03] flex-col items-center py-5 gap-5">
-        <Link
-          to="/"
-          className="text-gray-300 hover:text-white transition-colors"
-          aria-label="Home"
-        >
-          <Home size={20} />
-        </Link>
-
-        <div className="h-px w-6 bg-white/10" />
-
-        <button
-          onClick={addFile}
-          className="text-gray-500 hover:text-white transition-colors"
-          aria-label="New file"
-        >
-          <Plus size={20} />
-        </button>
-
-        {/* Real online avatars */}
-        <div className="mt-auto flex -space-x-2">
-          {allUsers.slice(0, 4).map((user) => (
-            <span
-              key={user.id}
-              title={user.name}
-              className="grid h-6 w-6 place-items-center rounded-full border border-white/10 text-[9px] font-mono"
-              style={{
-                backgroundColor: `${user.color}22`,
-                color: user.color,
-              }}
-            >
-              {getInitials(user.name)}
-            </span>
-          ))}
+    <div className="cr-workspace">
+      <header className="workspace-header">
+        <div className="workspace-title">
+          <Link to="/" className="cr-brand" aria-label="CodeRoom home">
+            <Code2 size={22} />
+            CodeRoom.
+          </Link>
+          <div className="room-details">
+            <small>Shared room</small>
+            <code title={roomId}>{roomId}</code>
+          </div>
         </div>
-      </div>
-
-      {/* Explorer */}
-      <aside className="hidden sm:flex relative z-20 w-60 shrink-0 border-r border-white/10 bg-white/[0.02] flex-col">
-        <div className="px-5 py-5 border-b border-white/5 flex items-center justify-between">
-          <span className="font-mono text-[11px] tracking-[0.25em] text-gray-500">
-            EXPLORER
+        <div className="workspace-tools">
+          <button className="workspace-button" onClick={() => setShowSource(v => !v)} aria-expanded={showSource} aria-label="Source control"><GitBranch size={14} /><span className="source-control-label">Source control</span></button>
+          <span className={`connection ${status}`} role="status">
+            {status}
           </span>
-
           <button
-            onClick={addFile}
-            className="text-gray-600 hover:text-white transition-colors"
-            aria-label="New file"
+            className="workspace-button"
+            onClick={copyLink}
+            aria-label="Copy room link"
           >
-            <Plus size={16} />
+            <LinkIcon size={14} />
+            <span className="share-label">Copy link</span>
           </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto py-2 px-2">
-          {files?.map((file) => (
-            <div
-              key={file.id}
-              onClick={() =>
-                setActiveFileId(file.id)
-              }
-              className={`group flex items-center justify-between rounded-md px-3 py-2.5 text-sm cursor-pointer transition-colors ${
-                activeFileId === file.id
-                  ? "bg-white/10 text-white"
-                  : "text-gray-400 hover:bg-white/5"
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate min-w-0">
-                <FileText
-                  size={15}
-                  className="shrink-0 opacity-60"
-                />
-
-                <span className="truncate">
-                  {file.name}
-                </span>
-              </div>
-
-              <X
-                size={13}
-                className="shrink-0 opacity-0 group-hover:opacity-100 hover:text-red-400 transition-all"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  deleteFile(file.id);
-                }}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="p-4 border-t border-white/5">
           <button
+            className="workspace-button run"
             onClick={handleRun}
             disabled={!activeFileId}
-            className="w-full rounded-md bg-white py-3 text-xs font-semibold uppercase tracking-widest text-black hover:bg-gray-200 disabled:opacity-30 disabled:hover:bg-white transition-colors"
           >
-            Run Code
+            <Play size={13} />
+            Run code
           </button>
         </div>
-      </aside>
-
-      {/* Main */}
-      <main className="relative z-10 flex min-w-0 flex-1 flex-col">
-        {/* Header */}
-        <header className="h-14 shrink-0 flex items-center justify-between border-b border-white/5 bg-[#121212] px-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="hidden sm:inline font-mono text-[10px] tracking-widest text-gray-600">
-              ROOM CODE
-            </span>
-
-            <span className="font-mono text-xs text-gray-300 select-all truncate max-w-[180px]">
-              {roomId}
-            </span>
-
-            <span
-              className={`hidden sm:inline text-[10px] font-mono ${
-                status === "connected"
-                  ? "text-emerald-400"
-                  : status === "connecting" ||
-                      status === "reconnecting"
-                    ? "text-amber-400"
-                    : "text-red-400"
-              }`}
+        {shareMessage && (
+          <span className="workspace-message" role="status">
+            {shareMessage}
+          </span>
+        )}
+      </header>
+      <div className="workspace-main">
+        <PanelGroup direction="horizontal" autoSaveId={compact ? 'coderoom-mobile-widths' : 'coderoom-desktop-widths'} className="workspace-split">
+        {(!compact || showFiles) && <Panel tagName="aside" order={1}
+          id="workspace-files"
+          defaultSize={compact ? 40 : 22} minSize={compact ? 30 : 15} maxSize={compact ? 65 : 45}
+          className={`workspace-sidebar ${showFiles ? "is-open" : ""}`}
+        >
+          <FileExplorer files={files} activeFileId={activeFileId} onOpen={setActiveFileId}
+            request={fileRequest} onRequest={setFileRequest} />
+          <section className="collaborators" aria-label="Collaborators">
+            <span className="tiny-label">Together here · {onlineCount}</span>
+            {allUsers.map((user) => (
+              <div className="collaborator" key={user.id}>
+                <span
+                  className="collaborator-avatar"
+                  style={{ borderColor: String(user.color) }}
+                >
+                  {user.avatar ? <img src={user.avatar} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%' }} /> : getInitials(user.name)}
+                </span>
+                <span className="collaborator-name">
+                  {user.name}
+                  {user.isSelf ? " (you)" : ""}
+                </span>
+              </div>
+            ))}
+          </section>
+        </Panel>}
+        {(!compact || showFiles) && <PanelResizeHandle className="workspace-resize-handle explorer-resize-handle" aria-label="Resize file explorer" title="Drag to resize explorer · Arrow keys to adjust" hitAreaMargins={{ coarse: 16, fine: 6 }} />}
+        <Panel tagName="main" id="workspace-code" order={2} defaultSize={compact ? 60 : 78} minSize={35} className="workspace-editor">
+          <div className="file-tabs" aria-label="Open files">
+            <button
+              className="mobile-files-toggle"
+              aria-label="Toggle file explorer"
+              aria-controls="workspace-files"
+              aria-expanded={showFiles}
+              onClick={() => setShowFiles(!showFiles)}
             >
-              {status}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <Users size={14} />
-
-            <span className="font-mono">
-              {onlineCount}{" "}
-              {onlineCount === 1
-                ? "live"
-                : "live"}
-            </span>
-          </div>
-        </header>
-
-        {/* Mobile file bar */}
-        <div className="sm:hidden shrink-0 border-b border-white/5 bg-[#0d0d0f]">
-          <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
-            {files?.map((file) => (
+              <PanelLeft size={16} />
+            </button>
+            {documents.map((file) => (
               <button
                 key={file.id}
-                onClick={() =>
-                  setActiveFileId(file.id)
-                }
-                className={`flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-mono transition-colors ${
-                  activeFileId === file.id
-                    ? "bg-white/10 text-white"
-                    : "text-gray-500"
-                }`}
+                title={filePath(files || [], file.id)}
+                className={activeFileId === file.id ? "active" : ""}
+                aria-current={activeFileId === file.id ? "true" : undefined}
+                onClick={() => setActiveFileId(file.id)}
               >
                 <FileText size={13} />
                 {file.name}
               </button>
             ))}
-
-            <button
-              onClick={addFile}
-              className="shrink-0 rounded-md p-1.5 text-gray-500 hover:text-white"
-              aria-label="New file"
-            >
+            <button onClick={addFile} aria-label="Create file">
               <Plus size={15} />
             </button>
           </div>
-        </div>
-
-        {/* Editor */}
-        <div className="min-h-0 flex-1">
-          {!activeFileId ? (
-            <div className="flex h-full items-center justify-center px-6 text-center font-mono text-xs uppercase tracking-widest text-gray-600">
-              Create a file to start coding.
-            </div>
-          ) : (
-            <CollaborativeEditor
-              activeFileId={activeFileId}
-            />
-          )}
-        </div>
-      </main>
+          {activeFileId && <div className="editor-breadcrumb"><FileText size={12} /> {filePath(files || [], activeFileId)}</div>}
+          <div className="editor-body">
+            {activeFileId ? (
+              <CollaborativeEditor activeFileId={activeFileId} />
+            ) : (
+              <div className="workspace-empty">
+                <Code2 size={30} />
+                <p>A little space for your next idea.</p>
+                <button className="workspace-button" onClick={addFile}>
+                  Create your first file
+                </button>
+              </div>
+            )}
+          </div>
+        </Panel>
+        </PanelGroup>
+        {showSource && <SourceControl roomId={roomId} onClose={() => setShowSource(false)} />}
+      </div>
+      <footer className="workspace-footer">
+        <span className={`connection ${status}`}>{status}</span>
+        <span>
+          <Users size={11} style={{ display: "inline", marginRight: 5 }} />
+          {onlineCount} {onlineCount === 1 ? "person" : "people"} in this room
+        </span>
+        <span>JavaScript + Python · Run output is local to you</span>
+      </footer>
     </div>
   );
 }
@@ -335,7 +246,7 @@ export default function Room() {
 
   return (
     <LiveRoom roomId={roomId}>
-      <RoomWorkspace />
+      <SharedDocuments><RoomWorkspace /></SharedDocuments>
     </LiveRoom>
   );
 }
