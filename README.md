@@ -4,7 +4,8 @@
 
 CodeRoom is a browser-based collaborative coding workspace. Create a room, share the link, and work on the same files with others in real time. It’s useful for pair programming, learning together, and exploring ideas.
 
-![CodeRoom workspace preview](https://github.com/user-attachments/assets/b62174c8-89e9-41ca-95e5-ccf24617bd58)
+![CodeRoom workspace preview](<img width="1905" height="949" alt="image" src="https://github.com/user-attachments/assets/e7f5f0d5-cac3-4220-8404-8c56d4c219cf" />
+
 
 ## What you can do
 
